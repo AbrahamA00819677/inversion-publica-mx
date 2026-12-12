@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>¿Hacia dónde va la inversión pública en México? — Explorador SHCP</title>
+  <meta name="description" content="Dashboard interactivo sobre la Cartera de Programas y Proyectos de Inversión Pública en México (SHCP — Obra Pública Abierta)." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div>
+        <div class="eyebrow">ECONOMÍA MEXICANA &middot; SHCP OBRA PÚBLICA ABIERTA (3T 2026)</div>
+        <h1>¿Hacia dónde va la inversión pública en México?</h1>
+        <p class="subtitle">
+          Explorador interactivo de los Programas y Proyectos de Inversión (PPI) federales por entidad federativa, ramo y avance físico.
+        </p>
+      </div>
+      <div class="source-badge">
+        <span class="dot"></span>
+        <span>Datos oficiales SHCP</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Barra de controles y filtros -->
+    <section class="controls-card" aria-label="Filtros del tablero">
+      <div class="metric-group">
+        <span class="control-label">Métrica del mapa</span>
+        <div class="segmented" id="metric-selector" role="group" aria-label="Métrica del mapa">
+          <button type="button" class="seg-btn active" data-metric="mt">Inversión total</button>
+          <button type="button" class="seg-btn" data-metric="ej">Monto ejercido</button>
+          <button type="button" class="seg-btn" data-metric="count">Núm. proyectos</button>
+          <button type="button" class="seg-btn" data-metric="av">Avance físico (%)</button>
+        </div>
+      </div>
+
+      <div class="filters-row">
+        <div class="filter-field">
+          <label for="filter-ramo">Ramo / Sector</label>
+          <select id="filter-ramo">
+            <option value="ALL">Todos los ramos</option>
+          </select>
+        </div>
+        <div class="filter-field">
+          <label for="filter-tipo">Tipo de proyecto</label>
+          <select id="filter-tipo">
+            <option value="ALL">Todos los tipos</option>
+          </select>
+        </div>
+        <div class="filter-field">
+          <label for="filter-estatus">Estatus</label>
+          <select id="filter-estatus">
+            <option value="ALL">Todos los estatus</option>
+          </select>
+        </div>
+        <div class="filter-actions">
+          <button type="button" id="btn-reset" class="btn-secondary">Restablecer</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tarjetas KPI -->
+    <section class="kpi-grid" aria-label="Indicadores principales">
+      <article class="kpi-card">
+        <span class="kpi-label">Proyectos filtrados</span>
+        <strong class="kpi-value" id="kpi-count">—</strong>
+        <span class="kpi-sub" id="kpi-count-sub">Cargando datos…</span>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">Inversión total programada</span>
+        <strong class="kpi-value" id="kpi-mt">—</strong>
+        <span class="kpi-sub" id="kpi-mt-sub">Pesos corrientes acumulados</span>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">Monto ejercido (ciclo activo)</span>
+        <strong class="kpi-value" id="kpi-ej">—</strong>
+        <span class="kpi-sub" id="kpi-ej-sub">Reportado en cartera SHCP</span>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">Avance físico promedio</span>
+        <strong class="kpi-value" id="kpi-av">—</strong>
+        <span class="kpi-sub" id="kpi-av-sub">Sobre proyectos con reporte válido</span>
+      </article>
+    </section>
+
+    <!-- Grid principal: Mapa + Panel lateral -->
+    <section class="main-grid">
+      <div class="card map-card">
+        <div class="card-header">
+          <div>
+            <h2 id="map-title">Distribución territorial de la inversión pública</h2>
+            <p class="card-hint">Haz clic en cualquier entidad federativa para explorar sus sectores y proyectos.</p>
+          </div>
+          <button type="button" id="btn-clear-state" class="btn-chip hidden">Ver todo México &times;</button>
+        </div>
+        <div id="mexico-map" class="map-canvas" aria-label="Mapa coroplético de México"></div>
+        <div class="map-footnote" id="map-footnote">
+          El mapa muestra exclusivamente proyectos asignados a una sola entidad federativa (32 estados) para evitar doble conteo.
+        </div>
+      </div>
+
+      <aside class="side-stack">
+        <!-- Panel de estado seleccionado (se muestra al hacer clic en un estado) -->
+        <div class="card detail-card hidden" id="state-detail-card">
+          <div class="card-header">
+            <div>
+              <span class="eyebrow small" id="detail-scope-tag">ENTIDAD FEDERATIVA</span>
+              <h2 id="detail-title">—</h2>
+            </div>
+            <button type="button" id="btn-close-detail" class="btn-ghost">Volver</button>
+          </div>
+          <div class="mini-kpis" id="detail-kpis"></div>
+          <h3 class="subhead">Principales ramos en esta selección</h3>
+          <div class="mini-bars" id="detail-ramos"></div>
+        </div>
+
+        <!-- Panel nacional: Top Ramos (visible cuando no hay estado seleccionado) -->
+        <div class="card" id="national-ramos-card">
+          <div class="card-header">
+            <div>
+              <h2>Concentración por ramo / sector</h2>
+              <p class="card-hint">Top 8 ramos según la métrica activa (haz clic para filtrar).</p>
+            </div>
+          </div>
+          <div id="ramo-chart" class="ramo-chart"></div>
+        </div>
+
+        <!-- Tarjeta explícita de inversión no territorializada -->
+        <div class="card non-geo-card">
+          <div class="card-header">
+            <div>
+              <h2>Inversión no territorializada</h2>
+              <p class="card-hint">Proyectos de cobertura nacional, multi-estatal o sin entidad asignada (excluidos del mapa para no duplicar montos).</p>
+            </div>
+          </div>
+          <div class="scope-list" id="non-geo-summary"></div>
+        </div>
+      </aside>
+    </section>
+
+    <!-- Tabla buscable de proyectos principales -->
+    <section class="card table-card">
+      <div class="card-header table-header">
+        <div>
+          <h2 id="table-title">Principales proyectos de inversión (Top 25)</h2>
+          <p class="card-hint" id="table-hint">Ordenados por monto total de inversión dentro de los filtros actuales.</p>
+        </div>
+        <div class="search-wrap">
+          <input type="search" id="project-search" placeholder="Buscar por nombre, clave de cartera o ramo…" aria-label="Buscar proyectos" />
+        </div>
+      </div>
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>Clave</th>
+              <th>Proyecto de inversión</th>
+              <th>Ramo / Sector</th>
+              <th>Ubicación</th>
+              <th>Estatus</th>
+              <th class="num">Inversión total</th>
+              <th class="num">Ejercido</th>
+              <th class="num">Avance físico</th>
+            </tr>
+          </thead>
+          <tbody id="projects-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <p>
+        <strong>Fuente oficial:</strong> Secretaría de Hacienda y Crédito Público (SHCP),
+        <a href="https://www.transparenciapresupuestaria.gob.mx/Obra-Publica-Abierta" target="_blank" rel="noopener noreferrer">Transparencia Presupuestaria — Obra Pública Abierta (Consolidado 3T 2026)</a>.
+      </p>
+      <p class="muted">
+        Proyecto desarrollado por Abraham Rincón Treviño (ITAM). Los montos corresponden a cifras reportadas en pesos corrientes por la SHCP; los proyectos nacionales y multi-estatales se contabilizan por separado para preservar la consistencia contable.
+      </p>
+    </div>
+  </footer>
+
+  <script src="./app.js"></script>
+</body>
+</html>
